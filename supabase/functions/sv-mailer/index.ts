@@ -2,7 +2,8 @@
 //
 // - La fiecare înscriere nouă, triggerul din baza de date apelează funcția asta.
 // - Funcția NU primește adrese din cerere: ia singură din baza de date ce e de trimis
-//   (confirmări noi, emailul de test al unei campanii, sau o campanie aprobată).
+//   (confirmări noi, o campanie către o singură adresă – status 'test', test_to –
+//   sau o campanie aprobată către toți abonații).
 // - Cât timp sv_mail_config.mode = 'dry_run', nu pleacă niciun email: textul e doar
 //   scris în sv_email_log, ca să-l poți verifica.
 // - POST ?unsubscribe=<token> = dezabonare cu un clic (antetul List-Unsubscribe din email).
@@ -44,6 +45,10 @@ const json = (body: unknown, status = 200) =>
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// „stancu patrick” → „Stancu Patrick”
+const nice = (n: string | null) =>
+  (n ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("ro").replace(/(^|[\s-])(\p{L})/gu, (_: string, a: string, b: string) => a + b.toLocaleUpperCase("ro"));
+
 const DEVICE: Record<string, string> = { watch: "ceas", band: "brățară", both: "ceas și brățară" };
 
 function unsubPage(cfg: Config, token: string | null) {
@@ -62,7 +67,7 @@ Nu mai vrei emailuri de la noi? <a href="${esc(unsubUrl)}" style="color:#6b5a5c"
 }
 
 function confirmation(cfg: Config, c: Claimed): Email {
-  const name = (c.name ?? "").trim();
+  const name = nice(c.name);
   const what = DEVICE[c.device ?? "both"] ?? DEVICE.both;
   const unsub = unsubPage(cfg, c.unsub_token);
   const paras = [
@@ -79,15 +84,14 @@ function confirmation(cfg: Config, c: Claimed): Email {
 }
 
 function promo(cfg: Config, c: Claimed, camp: Campaign): Email {
-  const name = (c.name ?? "").trim();
+  const name = nice(c.name);
   const unsub = unsubPage(cfg, c.unsub_token);
   const fill = (s: string, h: boolean) => s.replaceAll("{{nume}}", h ? esc(name) : name);
   const text = fill(camp.body_text, false) + `\n\n—\nNu mai vrei emailuri de la noi? Dezabonează-te: ${unsub}\n`;
   const inner = camp.body_html
     ? fill(camp.body_html, true)
     : fill(camp.body_text, false).split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-  const subject = (c.kind === "promo_test" ? "[TEST] " : "") + camp.subject;
-  return { subject, text, html: layout(cfg, inner, unsub) };
+  return { subject: camp.subject, text, html: layout(cfg, inner, unsub) };
 }
 
 let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
@@ -123,6 +127,12 @@ async function processQueue() {
             .select("id, subject, body_text, body_html").eq("id", c.campaign_id!).single();
           if (error) throw error;
           campaigns.set(c.campaign_id!, data);
+        }
+        if (c.kind === "promo_test") {
+          const { data: who } = await db.from("sv_signups").select("name, unsub_token, unsubscribed_at")
+            .ilike("email", c.to_email).order("id", { ascending: false }).limit(1).maybeSingle();
+          if (who?.unsubscribed_at) throw new Error("destinatarul s-a dezabonat");
+          if (who) { c.name = who.name; c.unsub_token = who.unsub_token; }
         }
         mail = promo(cfg, c, campaigns.get(c.campaign_id!)!);
       }
