@@ -466,7 +466,8 @@ form.addEventListener('submit', async (e) => {
     else if (r.status === 409) { say('Emailul acesta este deja pe listă.', 'ok'); }
     else { say('Nu s-a putut trimite (eroare ' + r.status + '). Încearcă din nou peste un minut.', 'err'); }
   } catch (_) {
-    say('Nu există conexiune la internet. Verifică rețeaua și încearcă din nou.', 'err');
+    if (!navigator.onLine) say('Nu există conexiune la internet. Verifică rețeaua și încearcă din nou.', 'err');
+    else say('Serverul de înscrieri nu răspunde acum. Încearcă din nou peste câteva minute.', 'err');
   } finally { btn.disabled = false; }
 });
 </script>
