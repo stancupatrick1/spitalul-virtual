@@ -1,6 +1,6 @@
 # Spitalul Virtual – smartwatch
 
-**made by ThermoGuard Team**
+**made by Virtual Hospital Team**
 
 A round, open-source smartwatch with a **black PCB**, **heart-rate**, **blood-oxygen (SpO2)** and **step counting**, **USB-C charging**, a 1.28" round colour display and a **silicone case with built-in straps**.
 
