@@ -70,7 +70,7 @@ function confirmation(cfg: Config, c: Claimed): Email {
     `Îți mulțumim că te-ai înscris la Spitalul Virtual. Am primit înscrierea ta pentru ${what}.`,
     `Lucrăm încă la proiect: ceasul și brățara sunt în construcție, iar aplicația care va trimite datele în Apple Health și Google Health Connect e în lucru. Îți scriem când avem vești, de exemplu când poți testa sau comanda un dispozitiv.`,
     `Dacă nu tu ai făcut înscrierea, poți ignora acest email sau te poți dezabona de la linkul de mai jos.`,
-    `Mulțumim,\nPatrick și echipa Virtual Hospital Team`,
+    `Mulțumim,\nEchipa Spitalul Virtual`,
   ];
   const text = paras.join("\n\n") +
     `\n\n${cfg.site_url}\n\n—\nNu mai vrei emailuri de la noi? Dezabonează-te: ${unsub}\n`;
