@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dezabonare – Spitalul Virtual</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c8102e'/%3E%3Cpath d='M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root { --paper:#f9e6e4; --ink:#1c1a24; --ink-2:#3c3438; --muted:#6b5a5c; --red:#c8102e; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
+         background:var(--paper); color:var(--ink); font:18px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:460px; width:100%; background:#fff; border-radius:14px; padding:32px 28px; }
+  .brand { font-weight:800; margin:0 0 20px; text-decoration:none; color:var(--ink); display:inline-flex; gap:8px; align-items:center; }
+  .brand span { color:var(--red); }
+  h1 { font-size:26px; line-height:1.2; margin:0 0 12px; }
+  p { color:var(--ink-2); margin:0 0 20px; }
+  button { font:inherit; font-weight:700; border:0; border-radius:999px; padding:12px 22px; background:var(--ink); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:16px; color:var(--muted); min-height:1.5em; }
+  a { color:var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="./"><span>✚</span> Spitalul Virtual</a>
+  <h1 id="title">Te dezabonezi?</h1>
+  <p id="text">Nu îți mai trimitem niciun email despre Spitalul Virtual.</p>
+  <button id="go" type="button">Da, dezabonează-mă</button>
+  <p class="msg" id="msg" role="status"></p>
+</main>
+<script>
+const SUPABASE_URL = 'https://ffpofvvhambdyquoqvuh.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LVQ9RTDTl_L3bWP5hg29Zw_YxYZ0CVk';
+const token = new URLSearchParams(location.search).get('t') || '';
+const $ = id => document.getElementById(id);
+
+if (!/^[0-9a-f-]{36}$/i.test(token)) {
+  $('title').textContent = 'Link incomplet';
+  $('text').innerHTML = 'Deschide linkul de dezabonare direct din emailul primit. Sau scrie-ne și te scoatem noi din listă.';
+  $('go').hidden = true;
+}
+
+$('go').addEventListener('click', async () => {
+  $('go').disabled = true;
+  $('msg').textContent = 'Se trimite…';
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/sv_unsubscribe', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token })
+    });
+    if (!r.ok) throw new Error(r.status);
+    const ok = await r.json();
+    if (ok) {
+      $('title').textContent = 'Te-ai dezabonat';
+      $('text').textContent = 'Gata. Nu îți mai trimitem emailuri. Dacă te răzgândești, te poți înscrie din nou pe site.';
+      $('go').hidden = true;
+      $('msg').textContent = '';
+    } else {
+      $('msg').textContent = 'Nu am găsit înscrierea. Poate te-ai dezabonat deja.';
+      $('go').disabled = false;
+    }
+  } catch (e) {
+    $('msg').textContent = 'Serverul nu răspunde acum. Încearcă din nou peste câteva minute.';
+    $('go').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
