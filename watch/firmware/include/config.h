@@ -13,9 +13,7 @@
 #define PIN_MOTOR      0   // vibration motor MOSFET gate
 #define PIN_VBAT       3   // battery / 2 (100k / 100k divider)
 
-// ===================== optional WiFi for the clock (leave empty to skip) =====================
-#define WIFI_SSID      ""
-#define WIFI_PASSWORD  ""
+// ===================== clock: set over Bluetooth from the website (watch/app/), no WiFi =====================
 #define TZ_INFO        "EET-2EEST,M3.5.0/3,M10.5.0/4"   // Romania (Bucharest)
 
 #define DEVICE_NAME    "Spitalul Virtual"

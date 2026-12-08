@@ -1,10 +1,10 @@
-# Builds the band firmware on every push; the .bin is kept as a workflow artifact.
+# Builds the band and watch firmware on every push; the .bin files are kept as workflow artifacts.
 name: Build
 
 on:
   push:
     branches: [main]
-    paths: ['band/firmware/**', '.github/workflows/build.yml']
+    paths: ['band/firmware/**', 'watch/firmware/**', '.github/workflows/build.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,3 +33,22 @@ jobs:
           cp band/firmware/.pio/build/spitalul_virtual_band/firmware.bin out/spitalul-virtual-band-firmware.bin
       - uses: actions/upload-artifact@v4
         with: { name: band-firmware, path: out/ }
+
+  watch:
+    name: Watch firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-watch-${{ hashFiles('watch/firmware/platformio.ini') }}
+      - run: pip install platformio
+      - run: pio run -d watch/firmware
+      - run: |
+          mkdir -p out
+          cp watch/firmware/.pio/build/spitalul_virtual/firmware.bin out/spitalul-virtual-watch-firmware.bin
+      - uses: actions/upload-artifact@v4
+        with: { name: watch-firmware, path: out/ }

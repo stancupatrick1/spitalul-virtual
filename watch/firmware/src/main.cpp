@@ -4,12 +4,16 @@
 //
 //  Side button: short press = next screen, long press = screen off/on
 //  Bluetooth LE: standard Heart Rate service, name "Spitalul Virtual"
+//  + a watch service used by the website (watch/app/): sets the clock (no WiFi needed)
+//    and the background (solid colour or a photo).
 //
 //  Hobby project: the readings are estimates, NOT for medical use.
 // =====================================================================
 #include <Arduino.h>
 #include <Wire.h>
-#include <WiFi.h>
+#include <LittleFS.h>
+#include <Preferences.h>
+#include <sys/time.h>
 #include <time.h>
 #include <Arduino_GFX_Library.h>
 #include <Adafruit_LIS3DH.h>
@@ -56,8 +60,37 @@ bool screenOn = true;
 uint32_t lastInput = 0, lastDraw = 0, lastHrNotify = 0;
 uint32_t btnDown = 0; bool btnLatched = false;
 
+// background: solid colour, or a 240x240 photo stored as 256-colour palette + 1 byte per pixel
+const size_t BG_PAL = 256 * 2, BG_PIX = 240 * 240, BG_SIZE = BG_PAL + BG_PIX;
+uint8_t *bgBuf = nullptr;            // allocated once at boot
+bool bgImg = false;                  // show the photo
+volatile bool bgUploading = false;
+uint16_t bgColor = 0;
+Preferences prefs;
+
 // ble
-BLECharacteristic *hrChar = nullptr;
+#define SVW_SERVICE "5b7e1001-5356-4261-6e64-537461636e75"   // watch service
+#define SVW_CMD     "5b7e1002-5356-4261-6e64-537461636e75"   // write: text commands, notify: replies
+#define SVW_IMG     "5b7e1003-5356-4261-6e64-537461636e75"   // write: photo chunks [u32 offset LE][bytes]
+BLECharacteristic *hrChar = nullptr, *cmdChar = nullptr;
+char pendingCmd[96]; volatile bool cmdPending = false;
+class CmdCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    std::string v = c->getValue();
+    if (cmdPending) return;
+    size_t n = min(v.size(), sizeof(pendingCmd) - 1);
+    memcpy(pendingCmd, v.data(), n); pendingCmd[n] = 0; cmdPending = true;
+  }
+};
+class ImgCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    std::string v = c->getValue();
+    if (!bgBuf || !bgUploading || v.size() < 5) return;
+    uint32_t off; memcpy(&off, v.data(), 4);
+    size_t n = v.size() - 4;
+    if (off + n <= BG_SIZE) memcpy(bgBuf + off, v.data() + 4, n);
+  }
+};
 bool bleConnected = false;
 class SrvCB : public BLEServerCallbacks {
   void onConnect(BLEServer *) override { bleConnected = true; }
@@ -92,7 +125,7 @@ void ring(float frac, uint16_t col, int r1 = 112, int r2 = 119) {
 }
 
 void getNow(struct tm &t) {
-  if (!getLocalTime(&t, 0)) {             // no NTP: count from the build time
+  if (!getLocalTime(&t, 0)) {             // clock not set from the phone yet: count from the build time
     static time_t base = 0;
     if (!base) {
       struct tm b = {}; strptime(__DATE__ " " __TIME__, "%b %d %Y %H:%M:%S", &b); base = mktime(&b);
@@ -174,8 +207,17 @@ void drawSteps() {
   centerText(buf, 180, 1, C_DIM);
 }
 
+void drawBackground() {
+  if (bgImg && bgBuf && !bgUploading) {
+    uint16_t *fb = gfx->getFramebuffer();
+    const uint16_t *pal = (const uint16_t *)bgBuf;
+    const uint8_t *px = bgBuf + BG_PAL;
+    for (size_t i = 0; i < BG_PIX; i++) fb[i] = pal[px[i]];
+  } else gfx->fillScreen(bgColor);
+}
+
 void draw() {
-  gfx->fillScreen(C_BG);
+  drawBackground();
   switch (screen) {
     case 0: drawWatchFace(); break;
     case 1: drawHeart(); break;
@@ -249,6 +291,56 @@ void pollButton() {
   }
 }
 
+// ------------------------------------------------------------------ settings from the website
+uint32_t fnv1a(const uint8_t *p, size_t n) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= 16777619u; }
+  return h;
+}
+
+void reply(const char *s) {
+  if (cmdChar && bleConnected) { cmdChar->setValue((uint8_t *)s, strlen(s)); cmdChar->notify(); }
+}
+
+void loadBackground() {
+  bgColor = prefs.getUShort("bgc", 0);
+  bgImg = false;
+  if (bgBuf && prefs.getBool("bgi", false)) {
+    File f = LittleFS.open("/bg.bin", "r");
+    if (f && f.size() == BG_SIZE) bgImg = f.read(bgBuf, BG_SIZE) == BG_SIZE;
+    if (f) f.close();
+  }
+}
+
+// time=<unix seconds>  tz=<POSIX TZ>  bg=RRGGBB  img=begin  img=end:<fnv1a hex>  img=clear  buzz
+void handleCommand(const char *c) {
+  if (!strncmp(c, "time=", 5)) {
+    struct timeval tv = {(time_t)strtoull(c + 5, nullptr, 10), 0};
+    settimeofday(&tv, nullptr); reply("ok time");
+  } else if (!strncmp(c, "tz=", 3)) {
+    setenv("TZ", c + 3, 1); tzset(); prefs.putString("tz", c + 3); reply("ok tz");
+  } else if (!strncmp(c, "bg=", 3)) {
+    uint32_t rgb = strtoul(c + 3, nullptr, 16);
+    bgColor = gfx->color565(rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF);
+    bgImg = false; prefs.putUShort("bgc", bgColor); prefs.putBool("bgi", false); reply("ok bg");
+  } else if (!strcmp(c, "img=begin")) {
+    if (!bgBuf) { reply("err nomem"); return; }
+    bgImg = false; bgUploading = true; memset(bgBuf, 0, BG_SIZE); reply("ok begin");
+  } else if (!strncmp(c, "img=end:", 8)) {
+    bgUploading = false;
+    if (!bgBuf || fnv1a(bgBuf, BG_SIZE) != strtoul(c + 8, nullptr, 16)) { loadBackground(); reply("err crc"); return; }
+    File f = LittleFS.open("/bg.bin", "w");
+    bool ok = f && f.write(bgBuf, BG_SIZE) == BG_SIZE;
+    if (f) f.close();
+    bgImg = true; prefs.putBool("bgi", ok); reply(ok ? "ok img" : "err fs");
+  } else if (!strcmp(c, "img=clear")) {
+    LittleFS.remove("/bg.bin"); prefs.putBool("bgi", false); bgImg = false; reply("ok clear");
+  } else if (!strcmp(c, "buzz")) {
+    buzz(150); reply("ok buzz");
+  } else reply("err cmd");
+  screenOn = true; backlight(200); lastInput = millis(); draw();
+}
+
 // ------------------------------------------------------------------ setup / loop
 void setupBle() {
   BLEDevice::init(DEVICE_NAME);
@@ -258,19 +350,17 @@ void setupBle() {
   hrChar = svc->createCharacteristic(BLEUUID((uint16_t)0x2A37), BLECharacteristic::PROPERTY_NOTIFY);
   hrChar->addDescriptor(new BLE2902());
   svc->start();
+  BLEService *w = srv->createService(BLEUUID(SVW_SERVICE));
+  cmdChar = w->createCharacteristic(BLEUUID(SVW_CMD), BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_NOTIFY);
+  cmdChar->addDescriptor(new BLE2902());
+  cmdChar->setCallbacks(new CmdCB());
+  BLECharacteristic *img = w->createCharacteristic(BLEUUID(SVW_IMG), BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+  img->setCallbacks(new ImgCB());
+  w->start();
+  BLEDevice::setMTU(247);
   BLEDevice::getAdvertising()->addServiceUUID(BLEUUID((uint16_t)0x180D));
+  BLEDevice::getAdvertising()->addServiceUUID(BLEUUID(SVW_SERVICE));
   BLEDevice::startAdvertising();
-}
-
-void setupClock() {
-  if (strlen(WIFI_SSID) == 0) return;
-  WiFi.mode(WIFI_STA); WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
-  if (WiFi.status() == WL_CONNECTED) {
-    configTzTime(TZ_INFO, "pool.ntp.org", "time.google.com");
-    struct tm t; getLocalTime(&t, 5000);
-  }
-  WiFi.disconnect(true); WiFi.mode(WIFI_OFF);              // save battery
 }
 
 void setup() {
@@ -305,13 +395,19 @@ void setup() {
   Serial.printf("Spitalul Virtual: MAX30102 %s, LIS3DH %s, battery %d mV\n",
                 hrOk ? "OK" : "missing", accOk ? "OK" : "missing", batteryMv());
 
-  setupClock();
+  // settings saved from the website: time zone, background
+  prefs.begin("watch", false);
+  setenv("TZ", prefs.getString("tz", TZ_INFO).c_str(), 1); tzset();
+  LittleFS.begin(true);
+  bgBuf = (uint8_t *)malloc(BG_SIZE);      // before Bluetooth starts, while the heap is still in one piece
+  loadBackground();
   setupBle();
   delay(600);
   lastInput = millis();
 }
 
 void loop() {
+  if (cmdPending) { handleCommand(pendingCmd); cmdPending = false; }
   pollHeart();
   pollSteps();
   pollButton();
