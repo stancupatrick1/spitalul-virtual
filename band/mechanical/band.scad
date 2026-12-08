@@ -1,6 +1,6 @@
 // =====================================================================
 //  SPITALUL VIRTUAL BAND - screenless wearable, silicone pod + straps
-//  made by Stancu Patrick
+//  made by Virtual Hospital Team
 //
 //  Render one part at a time:   openscad -D 'PART="band"' -o band.stl band.scad
 //  PART = "band" | "cap" | "keeper" | "mold_bottom" | "mold_top" | "mold_core" | "assembly"
@@ -120,7 +120,7 @@ module button_bump() pcb_frame()
 
 module bottom_text() mirror([1, 0, 0]) translate([0, 0, -0.01]) linear_extrude(0.45) {
     translate([0, 7.6]) text("SPITALUL VIRTUAL", size = 2.6, font = "DejaVu Sans:style=Bold", halign = "center", valign = "center");
-    translate([0, -7.8]) text("made by Stancu Patrick", size = 1.9, font = "DejaVu Sans:style=Bold", halign = "center", valign = "center");
+    translate([0, -7.8]) text("made by Virtual Hospital Team", size = 1.5, font = "DejaVu Sans:style=Bold", halign = "center", valign = "center");
 }
 
 module top_ring() translate([0, 0, Z_TOP - 0.3]) difference() {   // decorative groove round the window

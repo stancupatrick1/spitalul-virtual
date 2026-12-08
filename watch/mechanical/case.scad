@@ -1,6 +1,6 @@
 // =====================================================================
 //  SPITALUL VIRTUAL smartwatch - silicone case with integrated straps
-//  made by Stancu Patrick
+//  made by Virtual Hospital Team
 //
 //  Render one part at a time:   openscad -D 'PART="case"' -o case.stl case.scad
 //  PART = "case" | "keeper" | "mold_bottom" | "mold_top" | "mold_core" | "assembly"
@@ -152,11 +152,11 @@ module bottom_text() {
             translate([r * cos(a), r * sin(a), -0.01]) rotate([0, 0, a - 90])
                 linear_extrude(0.45) text(msg[i], size = 2.2, font = "DejaVu Sans:style=Bold", halign = "center", valign = "center");
         }
-        msg2 = "made by Stancu Patrick";
+        msg2 = "made by Virtual Hospital Team";
         for (i = [0:len(msg2) - 1]) {
-            a = 270 - (len(msg2) / 2 - i - 0.5) * 6.4;
+            a = 270 - (len(msg2) / 2 - i - 0.5) * 4.9;
             translate([r * cos(a), r * sin(a), -0.01]) rotate([0, 0, a + 90])
-                linear_extrude(0.45) text(msg2[i], size = 1.6, font = "DejaVu Sans:style=Bold", halign = "center", valign = "center");
+                linear_extrude(0.45) text(msg2[i], size = 1.5, font = "DejaVu Sans:style=Bold", halign = "center", valign = "center");
         }
     }
 }

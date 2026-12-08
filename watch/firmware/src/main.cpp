@@ -1,5 +1,5 @@
 // =====================================================================
-//  SPITALUL VIRTUAL smartwatch firmware          made by Stancu Patrick
+//  SPITALUL VIRTUAL smartwatch firmware          made by Virtual Hospital Team
 //  ESP32-C3 + MAX30102 (heart rate, SpO2) + LIS3DH (steps) + GC9A01 round display
 //
 //  Side button: short press = next screen, long press = screen off/on
@@ -104,7 +104,7 @@ void getNow(struct tm &t) {
 // ------------------------------------------------------------------ screens
 void drawBrand() {
   centerText("SPITALUL VIRTUAL", 34, 1, C_RED);
-  centerText("by Stancu Patrick", 210, 1, C_DIM);
+  centerText("by Virtual Hospital Team", 210, 1, C_DIM);
 }
 
 void drawWatchFace() {
@@ -291,8 +291,8 @@ void setup() {
   gfx->drawLine(40, 140, 85, 140, C_RED); gfx->drawLine(85, 140, 95, 120, C_RED);
   gfx->drawLine(95, 120, 108, 160, C_RED); gfx->drawLine(108, 160, 118, 140, C_RED);
   gfx->drawLine(118, 140, 200, 140, C_RED);
-  centerText("SPITALUL", 172, 2, C_TXT); centerText("VIRTUAL", 192, 2, C_TXT);
-  centerText("made by Stancu Patrick", 214, 1, C_DIM);
+  centerText("SPITALUL", 170, 2, C_TXT); centerText("VIRTUAL", 188, 2, C_TXT);
+  centerText("made by", 204, 1, C_DIM); centerText("Virtual Hospital Team", 214, 1, C_DIM);
   gfx->flush();
   for (int b = 0; b <= 200; b += 10) { backlight(b); delay(15); }
   buzz(80);

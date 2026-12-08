@@ -55,7 +55,7 @@ Step-by-step in **[docs/ORDERING_JLCPCB.md](docs/ORDERING_JLCPCB.md)**. Short ve
 
 `mechanical/stl/case_silicone_with_straps.stl` is one piece: case, straps with holes, and a peg. Print it in flexible **TPU 85A–95A**, or cast real **silicone** (Shore 20–30A) using the 3-part mold in `mechanical/stl/mold/`. Details in **[docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md)**.
 
-Case size: Ø 46.8 mm × 15.4 mm. Button at 2 o'clock, USB-C at 4 o'clock, sensor window and charge-LED hole underneath, "SPITALUL VIRTUAL" / "made by Stancu Patrick" debossed on the back.
+Case size: Ø 46.8 mm × 15.4 mm. Button at 2 o'clock, USB-C at 4 o'clock, sensor window and charge-LED hole underneath, "SPITALUL VIRTUAL" / "made by Virtual Hospital Team" debossed on the back.
 
 ## Firmware
 

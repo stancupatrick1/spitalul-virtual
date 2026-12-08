@@ -1,5 +1,5 @@
 // =====================================================================
-//  SPITALUL VIRTUAL BAND firmware              made by Stancu Patrick
+//  SPITALUL VIRTUAL BAND firmware              made by Virtual Hospital Team
 //  ESP32-C3 + MAX30102 (heart rate, SpO2) + LIS3DH (steps) + TMP117 (skin temperature)
 //  No screen: everything is sent over Bluetooth LE, the LED and motor give feedback.
 //
