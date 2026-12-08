@@ -19,8 +19,16 @@ PCB_Z     = 1.8;    // bottom face of the PCB above the case bottom
 PARTS_TOP = 3.4;    // tallest top-side part (ESP32 module 3.2, USB-C 3.26)
 BATT      = [30, 25, 4.0];   // 402530 Li-Po
 BATT_GAP  = 0.2;
-DISP_D    = 36.4;   // 1.28in GC9A01 round panel + clearance
-DISP_T    = 2.2;
+// Display: Waveshare "1.28inch LCD Module" (GC9A01) with the PH2.0 connector removed.
+// Its board is round (Ø37.5) with a small tab that reaches 40.4 mm; the tab is on the
+// board under the glass, so only the bottom DISP_TAB_T of the recess is notched.
+// Measure the module with calipers when it arrives and adjust DISP_T if needed.
+// (Bare GC9A01 panel instead: DISP_D = 36.4, DISP_T = 2.2, DISP_TAB_T = 0.)
+DISP_D     = 38.0;          // Ø37.5 board + clearance
+DISP_T     = 3.6;           // glass + board + back-side parts, connector removed
+DISP_TAB   = [14, 21.9];    // tab notch: width, reach from the centre
+DISP_TAB_T = 1.4;           // board thickness + clearance
+DISP_TAB_ANG = 216;         // points to the display pads on the PCB (about 8 o'clock)
 VIEW_D    = 33.2;   // visible window (active area is 32.4)
 
 // ---------------- case
@@ -120,6 +128,11 @@ module cavity(extend_top = 0) {
     }
     // display recess + window through the lip
     translate([0, 0, Z_DISP - 0.01]) cylinder(d = DISP_D, h = DISP_T + 0.01);
+    if (DISP_TAB_T > 0) rotate([0, 0, DISP_TAB_ANG])
+        translate([0, 0, Z_DISP - 0.01]) intersection() {
+            translate([0, -DISP_TAB[0] / 2, 0]) cube([DISP_TAB[1], DISP_TAB[0], DISP_TAB_T + 0.01]);
+            cylinder(r = DISP_TAB[1], h = DISP_TAB_T + 0.01);
+        }
     translate([0, 0, Z_DISP]) cylinder(d = VIEW_D, h = LIP + DISP_T + 1 + extend_top);
 }
 

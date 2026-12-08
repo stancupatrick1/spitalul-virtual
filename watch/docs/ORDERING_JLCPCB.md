@@ -52,7 +52,7 @@ Then:
 
 | Item | Notes |
 |---|---|
-| 1.28" round TFT, GC9A01, 240×240, SPI | bare panel ≤ 36 mm across, ≤ 2.2 mm thick |
+| 1.28" round TFT, GC9A01, 240×240, SPI | Waveshare "1.28inch LCD Module" (Ø37.5 board), PH2.0 connector removed |
 | Li-Po 402530 3.7 V (~250 mAh) | **must have a protection circuit** (most small cells do) |
 | 8 mm coin vibration motor (0827) | optional |
 | Thin wire (30 AWG / 0.25 mm) | display, battery, motor |

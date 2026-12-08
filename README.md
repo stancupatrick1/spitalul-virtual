@@ -40,7 +40,7 @@
         <li>Heart rate + blood oxygen (MAX30102)</li>
         <li>Step counter (LIS3DH)</li>
         <li>Ø 42 mm round black PCB</li>
-        <li>Pod Ø 46.8 × 14 mm, ~250 mAh</li>
+        <li>Pod Ø 46.8 × 15.4 mm, ~250 mAh</li>
       </ul>
     </td>
     <td>

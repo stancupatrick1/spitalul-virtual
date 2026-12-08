@@ -11,8 +11,8 @@
 | PCB 1.0 mm | 1.8 – 2.8 mm |
 | Top-side parts (ESP32 module 3.2 mm, USB-C 3.26 mm) | to 6.2 mm |
 | Li-Po 402530 (4 mm) | 6.4 – 10.4 mm |
-| Round display (≤ 2.2 mm) | 10.6 – 12.8 mm |
-| Silicone lip over the display edge | to 14.0 mm |
+| Round display module (≤ 3.6 mm) | 10.6 – 14.2 mm |
+| Silicone lip over the display edge | to 15.4 mm |
 
 ## Wiring the edge pads
 
@@ -68,7 +68,7 @@ Spray mold release, place top on bottom (3 alignment pins), insert the core, pou
 ## Notes and limits
 
 * **Display backlight:** the `BLK` pad comes straight from an ESP32 pin (GPIO2, PWM). Breakout-style GC9A01 boards have a `BLK` input with their own transistor – perfect. A *bare* panel instead has `LEDA`/`LEDK` pins: connect `LEDK` to GND and `LEDA` to `BLK`; the pin can only give about 20–40 mA, so the screen will be a bit dimmer than on a breakout.
-* Bare panels come on a thin flat cable (FPC). Use a small FPC-to-pads adapter, or a GC9A01 breakout small enough for the 36 mm recess (or change `DISP_D` in `case.scad`).
+* The case is sized for the Waveshare 1.28inch LCD Module (Ø37.5 board). Desolder its PH2.0 connector and solder 30 AWG wires from its `VCC GND DIN CLK CS DC RST BL` pins to the watch pads `VCC GND SDA SCL CS DC RES BLK`. The board tab sits in a notch at about 8 o'clock, next to the pads. Measure the module thickness and set `DISP_T` in `case.scad` if it is not 3.6 mm. For a bare panel on an FPC use `DISP_D = 36.4`, `DISP_T = 2.2`, `DISP_TAB_T = 0`.
 * The MAX30102 interrupt line has no pull-up on the board; the firmware polls the sensor, so it is not needed. If you use the interrupt, turn on the ESP32 internal pull-up (`pinMode(20, INPUT_PULLUP)`).
 * The charger and the watch share the battery while charging, so charging may not fully "finish" while the screen is on. That is safe for the cell, just slower.
 * There is no reverse-polarity protection on `B+`/`B-` and no ESD diode on USB – be careful when soldering and handling.

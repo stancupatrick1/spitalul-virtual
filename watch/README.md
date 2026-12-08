@@ -32,7 +32,7 @@ A round, open-source smartwatch with a **black PCB**, **heart-rate**, **blood-ox
 DRC: **0 violations, 0 unconnected pads** (KiCad 7).
 
 You also need (hand-soldered to the gold edge pads):
-* **Display:** 1.28" round TFT, GC9A01 driver, 240×240, SPI – the bare panel (≤ 36 mm across, ≤ 2.2 mm thick). Pads: `GND VCC SCL SDA RES DC CS BLK`.
+* **Display:** 1.28" round TFT, GC9A01 driver, 240×240, SPI – Waveshare 1.28inch LCD Module (Ø37.5 board, PH2.0 connector removed). Pads: `GND VCC SCL SDA RES DC CS BLK`.
 * **Battery:** 3.7 V Li-Po **402530** (~250 mAh, 4 × 25 × 30 mm) **with protection circuit** → pads `B+ B-`.
 * **Vibration motor:** 8 mm coin motor (e.g. 0827) → pads `M+ M-` (optional).
 
@@ -55,7 +55,7 @@ Step-by-step in **[docs/ORDERING_JLCPCB.md](docs/ORDERING_JLCPCB.md)**. Short ve
 
 `mechanical/stl/case_silicone_with_straps.stl` is one piece: case, straps with holes, and a peg. Print it in flexible **TPU 85A–95A**, or cast real **silicone** (Shore 20–30A) using the 3-part mold in `mechanical/stl/mold/`. Details in **[docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md)**.
 
-Case size: Ø 46.8 mm × 14 mm. Button at 2 o'clock, USB-C at 4 o'clock, sensor window and charge-LED hole underneath, "SPITALUL VIRTUAL" / "made by Stancu Patrick" debossed on the back.
+Case size: Ø 46.8 mm × 15.4 mm. Button at 2 o'clock, USB-C at 4 o'clock, sensor window and charge-LED hole underneath, "SPITALUL VIRTUAL" / "made by Stancu Patrick" debossed on the back.
 
 ## Firmware
 
