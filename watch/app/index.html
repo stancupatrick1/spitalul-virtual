@@ -48,6 +48,10 @@
   .note { color: var(--dim); font-size: 12px; margin-top: 16px; }
   .warn { background: #2a1416; border-color: #4a1d22; color: #ffb3bb; }
   [hidden] { display: none !important; }
+  .fields { display: grid; gap: 10px; }
+  .fields label { display: grid; gap: 4px; color: var(--dim); font-size: 14px; }
+  .fields input, .fields textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+                                    border-radius: 10px; padding: 10px 12px; resize: vertical; }
 </style>
 </head>
 <body>
@@ -89,6 +93,20 @@
     <div class="prog" id="prog"><div></div></div>
   </section>
 
+  <section class="card" aria-labelledby="n-t">
+    <h2 id="n-t">Notificare de test</h2>
+    <div class="fields">
+      <label>Aplicație <input id="nApp" value="WhatsApp" maxlength="19"></label>
+      <label>Titlu <input id="nTitle" value="Mama" maxlength="43"></label>
+      <label>Text <textarea id="nText" rows="2" maxlength="139">Ai ajuns acasă? Masa e gata.</textarea></label>
+    </div>
+    <div class="row">
+      <button id="sendNotif" disabled>Trimite pe ceas</button>
+      <button id="clearNotif" class="ghost" disabled>Șterge notificările de pe ceas</button>
+    </div>
+    <p class="note">Pe ceas: apasă butonul de 2 ori ca să vezi notificările, o dată ca să treci la următoarea, ține apăsat ca să le ștergi pe toate.</p>
+  </section>
+
   <p class="note">Ceasul nu are nevoie de WiFi: ora și fundalul vin de pe telefon sau calculator prin Bluetooth.
     Poza e salvată în ceas, așa că rămâne și după ce îl repornești. Întunecă poza ca să se citească bine ora și valorile.</p>
 </main>
@@ -97,11 +115,12 @@
 const SVW = "5b7e1001-5356-4261-6e64-537461636e75";
 const CMD = "5b7e1002-5356-4261-6e64-537461636e75";
 const IMG = "5b7e1003-5356-4261-6e64-537461636e75";
+const NOTIF = "5b7e1004-5356-4261-6e64-537461636e75";
 const TZ_RO = "EET-2EEST,M3.5.0/3,M10.5.0/4";   // România (București)
 const $ = id => document.getElementById(id);
 const face = $("face"), fx = face.getContext("2d");
 
-let device, cmdChar, imgChar, waiter = null;
+let device, cmdChar, imgChar, notifChar, waiter = null;
 let bgColor = "#000000", photo = null, mode = "color";
 
 // ---------------------------------------------------------------- preview
@@ -220,7 +239,7 @@ if (!navigator.bluetooth) { $("nobt").hidden = false; $("connect").disabled = tr
 const status = t => $("status").textContent = t;
 function updateButtons() {
   const on = !!cmdChar;
-  ["sync", "buzz", "sendColor", "clearPhoto"].forEach(id => $(id).disabled = !on);
+  ["sync", "buzz", "sendColor", "clearPhoto", "sendNotif", "clearNotif"].forEach(id => $(id).disabled = !on);
   $("sendPhoto").disabled = !on || !photo;
 }
 
@@ -241,11 +260,12 @@ async function syncTime() {
 $("connect").onclick = async () => {
   try {
     device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVW] }], optionalServices: ["heart_rate"] });
-    device.addEventListener("gattserverdisconnected", () => { cmdChar = imgChar = null; status("deconectat"); updateButtons(); });
+    device.addEventListener("gattserverdisconnected", () => { cmdChar = imgChar = notifChar = null; status("deconectat"); updateButtons(); });
     status("se conectează…");
     const srv = await device.gatt.connect();
     const s = await srv.getPrimaryService(SVW);
     cmdChar = await s.getCharacteristic(CMD); imgChar = await s.getCharacteristic(IMG);
+    notifChar = await s.getCharacteristic(NOTIF).catch(() => null);
     await cmdChar.startNotifications();
     cmdChar.addEventListener("characteristicvaluechanged", e => { if (waiter) waiter(new TextDecoder().decode(e.target.value)); });
     updateButtons();
@@ -258,6 +278,16 @@ $("sendColor").onclick = async () => {
   try { await send("bg=" + bgColor.slice(1)); mode = "color"; draw(); status("culoarea e pe ceas"); }
   catch (e) { status(e.message); }
 };
+$("sendNotif").onclick = async () => {
+  if (!notifChar) { status("firmware-ul ceasului e vechi: încarcă-l din nou"); return; }
+  // format: aplicație TAB titlu TAB text, UTF-8, maxim 243 de octeți
+  let msg = [$("nApp").value, $("nTitle").value, $("nText").value].map(v => v.replace(/\t/g, " ")).join("\t");
+  let bytes = new TextEncoder().encode(msg);
+  while (bytes.length > 243) { msg = msg.slice(0, -1); bytes = new TextEncoder().encode(msg); }
+  try { await notifChar.writeValueWithResponse(bytes); status("notificarea a ajuns pe ceas"); }
+  catch (e) { status(e.message); }
+};
+$("clearNotif").onclick = () => send("notif=clear").then(() => status("notificările au fost șterse")).catch(e => status(e.message));
 $("clearPhoto").onclick = () => send("img=clear").then(() => status("poza a fost ștearsă")).catch(e => status(e.message));
 
 $("sendPhoto").onclick = async () => {

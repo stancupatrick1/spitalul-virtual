@@ -2,7 +2,8 @@
 //  SPITALUL VIRTUAL smartwatch firmware          made by Virtual Hospital Team
 //  ESP32-C3 + MAX30102 (heart rate, SpO2) + LIS3DH (steps) + GC9A01 round display
 //
-//  Side button: short press = next screen, long press = screen off/on
+//  Side button: short press = next screen, long press = screen off/on,
+//               double press = notifications (press = next, hold = clear all, double press = close)
 //  Bluetooth LE: standard Heart Rate service, name "Spitalul Virtual"
 //  + a watch service used by the website (watch/app/): sets the clock (no WiFi needed)
 //    and the background (solid colour or a photo).
@@ -58,7 +59,7 @@ int screen = 0;
 const int SCREENS = 4;
 bool screenOn = true;
 uint32_t lastInput = 0, lastDraw = 0, lastHrNotify = 0;
-uint32_t btnDown = 0; bool btnLatched = false;
+uint32_t btnDown = 0, lastClick = 0; bool btnLatched = false, clickPending = false;
 
 // background: solid colour, or a 240x240 photo stored as 256-colour palette + 1 byte per pixel
 const size_t BG_PAL = 256 * 2, BG_PIX = 240 * 240, BG_SIZE = BG_PAL + BG_PIX;
@@ -72,6 +73,15 @@ Preferences prefs;
 #define SVW_SERVICE "5b7e1001-5356-4261-6e64-537461636e75"   // watch service
 #define SVW_CMD     "5b7e1002-5356-4261-6e64-537461636e75"   // write: text commands, notify: replies
 #define SVW_IMG     "5b7e1003-5356-4261-6e64-537461636e75"   // write: photo chunks [u32 offset LE][bytes]
+#define SVW_NOTIF   "5b7e1004-5356-4261-6e64-537461636e75"   // write: notification "app\ttitle\ttext" (UTF-8)
+
+// notifications from the phone (kept in RAM, newest first)
+struct Notif { char app[20]; char title[44]; char text[140]; };
+const int NOTIF_MAX = 8;
+Notif notifs[NOTIF_MAX]; int notifCount = 0, notifUnread = 0;
+char pendingNotif[244]; volatile bool notifPending = false;
+bool notifOpen = false; int notifSel = 0;
+uint32_t popupUntil = 0, toastUntil = 0; const char *toast = nullptr;
 BLECharacteristic *hrChar = nullptr, *cmdChar = nullptr;
 char pendingCmd[96]; volatile bool cmdPending = false;
 class CmdCB : public BLECharacteristicCallbacks {
@@ -80,6 +90,14 @@ class CmdCB : public BLECharacteristicCallbacks {
     if (cmdPending) return;
     size_t n = min(v.size(), sizeof(pendingCmd) - 1);
     memcpy(pendingCmd, v.data(), n); pendingCmd[n] = 0; cmdPending = true;
+  }
+};
+class NotifCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    std::string v = c->getValue();
+    if (notifPending) return;
+    size_t n = min(v.size(), sizeof(pendingNotif) - 1);
+    memcpy(pendingNotif, v.data(), n); pendingNotif[n] = 0; notifPending = true;
   }
 };
 class ImgCB : public BLECharacteristicCallbacks {
@@ -161,6 +179,126 @@ void drawWatchFace() {
   snprintf(buf, sizeof buf, "%lu", (unsigned long)steps);
   gfx->setTextSize(2); gfx->setTextColor(C_TXT); gfx->setCursor(150, 178); gfx->print(buf);
   if (bleConnected) gfx->fillCircle(CX, 52, 3, C_CYAN);
+  if (notifUnread) {                      // unread notifications: amber dot + count under the brand
+    snprintf(buf, sizeof buf, "%d", notifUnread);
+    gfx->fillCircle(CX + 14, 52, 6, C_AMBER);
+    gfx->setTextSize(1); gfx->setTextColor(C_BG); gfx->setCursor(CX + 12, 49); gfx->print(buf);
+  }
+}
+
+// ------------------------------------------------------------------ notifications
+// The built-in font is ASCII only: turn Romanian letters (and common punctuation) into plain ASCII.
+void toAscii(const char *in, char *out, size_t cap) {
+  size_t o = 0;
+  for (const uint8_t *p = (const uint8_t *)in; *p && o + 1 < cap;) {
+    uint32_t c = *p; int len = 1;
+    if (c >= 0xF0) { len = 4; c = '?'; }
+    else if (c >= 0xE0) { c = ((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F); len = 3; }
+    else if (c >= 0xC0) { c = ((c & 0x1F) << 6) | (p[1] & 0x3F); len = 2; }
+    for (int i = 1; i < len; i++) if (!p[i]) { len = i; break; }
+    p += len;
+    char ch;
+    switch (c) {
+      case 0x103: case 0xE2: case 0xE0: case 0xE1: case 0xE4: ch = 'a'; break;
+      case 0x102: case 0xC2: case 0xC0: case 0xC1: case 0xC4: ch = 'A'; break;
+      case 0xEE: case 0xED: ch = 'i'; break;
+      case 0xCE: case 0xCD: ch = 'I'; break;
+      case 0x219: case 0x15F: ch = 's'; break;
+      case 0x218: case 0x15E: ch = 'S'; break;
+      case 0x21B: case 0x163: ch = 't'; break;
+      case 0x21A: case 0x162: ch = 'T'; break;
+      case 0xE9: case 0xE8: case 0xEB: ch = 'e'; break;
+      case 0xF6: case 0xF3: ch = 'o'; break;
+      case 0xFC: case 0xFA: ch = 'u'; break;
+      case 0x2018: case 0x2019: ch = '\''; break;
+      case 0x201C: case 0x201D: case 0x201E: ch = '"'; break;
+      case 0x2013: case 0x2014: ch = '-'; break;
+      case '\n': case '\r': case '\t': ch = ' '; break;
+      default: ch = (c >= 32 && c < 127) ? (char)c : (c > 127 ? '?' : ' ');
+    }
+    out[o++] = ch;
+  }
+  out[o] = 0;
+}
+
+// "app\ttitle\ttext" -> new notification at the top of the list
+void addNotif(const char *raw) {
+  // split on tabs first, then turn each part into plain ASCII
+  const char *a = raw, *t = strchr(a, '\t'), *x = t ? strchr(t + 1, '\t') : nullptr;
+  Notif n = {};
+  auto part = [](const char *from, const char *to, char *dst, size_t cap) {
+    char buf[244]; size_t len = to ? (size_t)(to - from) : strlen(from);
+    len = min(len, sizeof(buf) - 1); memcpy(buf, from, len); buf[len] = 0;
+    toAscii(buf, dst, cap);
+  };
+  if (t && x) { part(a, t, n.app, sizeof n.app); part(t + 1, x, n.title, sizeof n.title); part(x + 1, nullptr, n.text, sizeof n.text); }
+  else if (t) { part(a, t, n.title, sizeof n.title); part(t + 1, nullptr, n.text, sizeof n.text); }
+  else part(a, nullptr, n.text, sizeof n.text);
+  memmove(&notifs[1], &notifs[0], sizeof(Notif) * (NOTIF_MAX - 1));
+  notifs[0] = n;
+  if (notifCount < NOTIF_MAX) notifCount++;
+  if (notifUnread < NOTIF_MAX) notifUnread++;
+  notifSel = 0;
+  popupUntil = millis() + 6000;
+  screenOn = true; backlight(200); lastInput = millis();
+  buzz(80); delay(80); buzz(80);
+}
+
+void clearNotifs() { notifCount = 0; notifUnread = 0; notifSel = 0; toast = "Notificari sterse"; toastUntil = millis() + 1500; }
+
+// word-wrapped text inside the round screen; returns the y after the last line
+int wrapText(const char *s, int y, int yMax, uint8_t size, uint16_t col) {
+  const int lh = 8 * size + 2, cw = 6 * size;
+  gfx->setTextSize(size); gfx->setTextColor(col);
+  while (*s && y + lh <= yMax) {
+    int dy = abs(y + lh / 2 - CY);
+    int half = (int)sqrtf(max(0, 112 * 112 - dy * dy)) - 8;     // usable half-width on this line
+    int maxc = max(4, 2 * half / cw);
+    int n = strlen(s), cut = min(n, maxc);
+    if (cut < n) { int sp = cut; while (sp > 0 && s[sp] != ' ') sp--; if (sp > 0) cut = sp; }
+    bool last = y + 2 * lh > yMax && cut < n;
+    char line[48]; int len = min(cut, 47);
+    memcpy(line, s, len); line[len] = 0;
+    if (last && len > 3) { line[len - 3] = '.'; line[len - 2] = '.'; line[len - 1] = '.'; }
+    int16_t x1, y1; uint16_t w, h; gfx->getTextBounds(line, 0, 0, &x1, &y1, &w, &h);
+    gfx->setCursor(CX - w / 2 - x1, y); gfx->print(line);
+    y += lh; s += cut; while (*s == ' ') s++;
+    if (last) break;
+  }
+  return y;
+}
+
+void drawNotifCard(const Notif &n, int y) {
+  if (n.app[0]) { centerText(n.app, y, 1, C_CYAN); y += 14; }
+  if (n.title[0]) y = wrapText(n.title, y, y + 2 * 18, strlen(n.title) <= 14 ? 2 : 1, C_TXT) + 4;
+  wrapText(n.text, y, 178, 1, C_TXT);
+}
+
+void drawNotifPopup() {
+  gfx->fillScreen(C_BG);
+  gfx->drawCircle(CX, CY, 118, C_AMBER); gfx->drawCircle(CX, CY, 117, C_AMBER);
+  centerText("NOTIFICARE NOUA", 34, 1, C_AMBER);
+  drawNotifCard(notifs[0], 56);
+  centerText("apasa de 2 ori: toate", 206, 1, C_DIM);
+}
+
+void drawNotifPanel() {
+  gfx->fillScreen(C_BG);
+  char buf[24];
+  centerText("NOTIFICARI", 30, 2, C_TXT);
+  if (!notifCount) {
+    centerText("Nicio notificare", 112, 2, C_DIM);
+    centerText("apasa de 2 ori: inapoi", 206, 1, C_DIM);
+    return;
+  }
+  snprintf(buf, sizeof buf, "%d / %d", notifSel + 1, notifCount);
+  centerText(buf, 48, 1, C_DIM);
+  gfx->drawFastHLine(50, 58, 140, C_DIM);
+  drawNotifCard(notifs[notifSel], 68);
+  // "clear" button
+  gfx->fillRoundRect(CX - 56, 184, 112, 22, 11, C_RED);
+  centerText("STERGE TOT", 195, 1, C_TXT);
+  centerText("tine apasat", 216, 1, C_DIM);
 }
 
 void drawHeart() {
@@ -217,12 +355,18 @@ void drawBackground() {
 }
 
 void draw() {
+  if (popupUntil > millis()) { drawNotifPopup(); gfx->flush(); return; }
+  if (notifOpen) { drawNotifPanel(); gfx->flush(); return; }
   drawBackground();
   switch (screen) {
     case 0: drawWatchFace(); break;
     case 1: drawHeart(); break;
     case 2: drawSpO2(); break;
     case 3: drawSteps(); break;
+  }
+  if (toast && toastUntil > millis()) {
+    gfx->fillRoundRect(CX - 66, 196, 132, 18, 9, C_BG);
+    centerText(toast, 205, 1, C_AMBER);
   }
   gfx->flush();
 }
@@ -273,21 +417,42 @@ void pollSteps() {
   } else if (above && accLP < accMean + 0.3f) above = false;
 }
 
+void singleClick() {
+  if (!screenOn) { screenOn = true; backlight(200); return; }
+  if (popupUntil > millis()) { popupUntil = 0; return; }                   // dismiss the pop-up
+  if (notifOpen) { if (notifCount) notifSel = (notifSel + 1) % notifCount; return; }
+  screen = (screen + 1) % SCREENS;
+}
+
+void doubleClick() {
+  if (!screenOn) { screenOn = true; backlight(200); }
+  popupUntil = 0;
+  notifOpen = !notifOpen;                  // like swiping down from the top on a phone
+  notifSel = 0;
+  if (notifOpen) notifUnread = 0;
+}
+
+void longPress() {
+  if (notifOpen) { clearNotifs(); notifOpen = false; buzz(60); return; }   // "STERGE TOT"
+  screenOn = !screenOn; backlight(screenOn ? 200 : 0); buzz(60);
+}
+
 void pollButton() {
   bool down = digitalRead(PIN_BUTTON) == LOW;
   uint32_t now = millis();
   if (down && !btnDown) btnDown = now;
   if (down && !btnLatched && now - btnDown > 900) {          // long press
-    btnLatched = true; screenOn = !screenOn; backlight(screenOn ? 200 : 0); buzz(60);
-    lastInput = now;
+    btnLatched = true; clickPending = false; longPress(); lastInput = now; draw();
   }
   if (!down && btnDown) {
-    if (!btnLatched && now - btnDown > 30) {                 // short press
-      if (!screenOn) { screenOn = true; backlight(200); }
-      else screen = (screen + 1) % SCREENS;
-      buzz(20); lastInput = now; draw();
+    if (!btnLatched && now - btnDown > 30) {                 // short press: wait to see if a second one follows
+      if (clickPending && now - lastClick < 350) { clickPending = false; doubleClick(); buzz(20); lastInput = now; draw(); }
+      else { clickPending = true; lastClick = now; }
     }
     btnDown = 0; btnLatched = false;
+  }
+  if (clickPending && !down && now - lastClick >= 350) {
+    clickPending = false; singleClick(); buzz(20); lastInput = now; draw();
   }
 }
 
@@ -312,7 +477,7 @@ void loadBackground() {
   }
 }
 
-// time=<unix seconds>  tz=<POSIX TZ>  bg=RRGGBB  img=begin  img=end:<fnv1a hex>  img=clear  buzz
+// time=<unix seconds>  tz=<POSIX TZ>  bg=RRGGBB  img=begin  img=end:<fnv1a hex>  img=clear  notif=clear  buzz
 void handleCommand(const char *c) {
   if (!strncmp(c, "time=", 5)) {
     struct timeval tv = {(time_t)strtoull(c + 5, nullptr, 10), 0};
@@ -335,6 +500,8 @@ void handleCommand(const char *c) {
     bgImg = true; prefs.putBool("bgi", ok); reply(ok ? "ok img" : "err fs");
   } else if (!strcmp(c, "img=clear")) {
     LittleFS.remove("/bg.bin"); prefs.putBool("bgi", false); bgImg = false; reply("ok clear");
+  } else if (!strcmp(c, "notif=clear")) {
+    clearNotifs(); notifOpen = false; reply("ok notif");
   } else if (!strcmp(c, "buzz")) {
     buzz(150); reply("ok buzz");
   } else reply("err cmd");
@@ -356,6 +523,8 @@ void setupBle() {
   cmdChar->setCallbacks(new CmdCB());
   BLECharacteristic *img = w->createCharacteristic(BLEUUID(SVW_IMG), BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
   img->setCallbacks(new ImgCB());
+  BLECharacteristic *nt = w->createCharacteristic(BLEUUID(SVW_NOTIF), BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+  nt->setCallbacks(new NotifCB());
   w->start();
   BLEDevice::setMTU(247);
   BLEDevice::getAdvertising()->addServiceUUID(BLEUUID((uint16_t)0x180D));
@@ -408,12 +577,13 @@ void setup() {
 
 void loop() {
   if (cmdPending) { handleCommand(pendingCmd); cmdPending = false; }
+  if (notifPending) { addNotif(pendingNotif); notifPending = false; draw(); }
   pollHeart();
   pollSteps();
   pollButton();
   uint32_t now = millis();
   if (screenOn && now - lastDraw > 200) { lastDraw = now; draw(); }
-  if (screenOn && now - lastInput > 20000) { screenOn = false; backlight(0); }     // auto off
+  if (screenOn && now - lastInput > 20000) { screenOn = false; backlight(0); notifOpen = false; }     // auto off
   if (hrChar && bleConnected && finger && bpm && now - lastHrNotify > 1000) {
     lastHrNotify = now;
     uint8_t v[2] = {0x00, (uint8_t)bpm};

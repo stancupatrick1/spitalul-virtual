@@ -64,7 +64,7 @@ cd firmware
 pio run -t upload      # hold the side button while plugging USB-C in the first time
 ```
 
-Screens (short press the button to switch, long press = screen off): watch face, heart rate with live pulse wave, SpO2, steps. Bluetooth LE advertises as **"Spitalul Virtual"** with the standard Heart Rate service, so phone apps (e.g. nRF Connect) can read your pulse. Open the website page [`watch/app/`](https://stancupatrick1.github.io/spitalul-virtual/watch/app/) in Chrome to set the clock and change the background (a colour or a photo) over Bluetooth – no WiFi needed.
+Screens (short press the button to switch, long press = screen off): watch face, heart rate with live pulse wave, SpO2, steps. Bluetooth LE advertises as **"Spitalul Virtual"** with the standard Heart Rate service, so phone apps (e.g. nRF Connect) can read your pulse. Open the website page [`watch/app/`](https://stancupatrick1.github.io/spitalul-virtual/watch/app/) in Chrome to set the clock and change the background (a colour or a photo) over Bluetooth – no WiFi needed. The watch also shows phone notifications sent over Bluetooth: double-press the button to see them, hold to clear them all – see [`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md).
 
 ## Regenerate everything
 
